@@ -2,6 +2,7 @@
 #include "cycle_controller.h"
 #include "motion_engine.h"
 #include "servo_controller.h"
+#include "stall_guard.h"
 #include "tmc2209_uart.h"
 #include "web_ui.h"
 
@@ -60,6 +61,7 @@ uint32_t lastDiagnosticsAt = 0;
 uint32_t lastWifiAttemptAt = 0;
 bool mdnsStarted = false;
 bool handledTmcFault = false;
+uint32_t lastUnsteadyAt = 0;
 uint32_t motionMaxSpeed = AppConfig::kDefaultMaxSpeed;
 uint32_t motionMaxAcceleration = AppConfig::kDefaultMaxAcceleration;
 
@@ -195,6 +197,7 @@ void addDiagnostics(JsonDocument& document) {
 #define ADD_DIAGNOSTIC(name) object[#name] = value.name
   ADD_DIAGNOSTIC(connected);
   ADD_DIAGNOSTIC(faultLatched);
+  ADD_DIAGNOSTIC(hasSample);
   ADD_DIAGNOSTIC(uartEcho);
   ADD_DIAGNOSTIC(uartRxIdleHigh);
   ADD_DIAGNOSTIC(detectedAddress);
@@ -234,6 +237,40 @@ void addDiagnostics(JsonDocument& document) {
 #undef ADD_DIAGNOSTIC
 }
 
+bool pollTmcDiagnostics() {
+  const auto before = motion.snapshot();
+  const bool success = tmc.pollDiagnostics();
+  // A sweep can span a motion ramp. Do not interpret that sample as steady.
+  const auto after = motion.snapshot();
+  if (before.phase != MotionPlanner::Phase::Running ||
+      after.phase != MotionPlanner::Phase::Running ||
+      before.direction != after.direction)
+    lastUnsteadyAt = millis();
+  return success;
+}
+
+void addStallState(JsonDocument& document) {
+  const auto state = motion.snapshot();
+  const auto& d = tmc.diagnostics();
+  const uint32_t now = millis();
+  const uint32_t age = now - d.sampledAt;
+  const bool moving = state.mode != MotionPlanner::Mode::Idle && state.speed > 0;
+  const bool steady = moving && state.phase == MotionPlanner::Phase::Running;
+  if (!steady || !motion.enabled()) lastUnsteadyAt = now;
+  const auto status = stallGuardStatus(d, motion.enabled(), moving, steady,
+                                      age < now - lastUnsteadyAt, age);
+  JsonObject object = document["stall"].to<JsonObject>();
+  object["mode"] = status.mode;
+  object["level"] = status.level;
+  object["label"] = status.label;
+  object["detail"] = status.detail;
+  object["loadValid"] = status.loadValid;
+  object["hasSample"] = d.hasSample && d.connected && age <= 1500;
+  object["result"] = d.stallResult;
+  object["threshold"] = 2U * d.stallThreshold;
+  object["ageMs"] = age;
+}
+
 void addCommonState(JsonDocument& document) {
   document["tmcHealthy"] = tmc.healthy();
   document["tmcFault"] = tmc.faultLatched();
@@ -241,6 +278,7 @@ void addCommonState(JsonDocument& document) {
       WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("offline");
   addMotionState(document);
   addServoState(document);
+  addStallState(document);
   JsonObject limits = document["limits"].to<JsonObject>();
   limits["maxSpeed"] = motionMaxSpeed;
   limits["maxAcceleration"] = motionMaxAcceleration;
@@ -281,6 +319,7 @@ void broadcastDiagnostics() {
   document["tmcHealthy"] = tmc.healthy();
   document["tmcFault"] = tmc.faultLatched();
   addDiagnostics(document);
+  addStallState(document);
   broadcastDocument(document);
 }
 
@@ -471,14 +510,14 @@ void handleCommand(const NetworkEvent& event) {
     if (accepted) {
       const bool invalidate = updated.changesStepInterpretation(tmc.settings());
       motion.disable(invalidate);
-      accepted = tmc.applySettings(updated) && tmc.pollDiagnostics();
+      accepted = tmc.applySettings(updated) && pollTmcDiagnostics();
     }
   } else if (strcmp(type, "tmcRetry") == 0) {
     motion.disable();
     accepted = tmc.retry();
     handledTmcFault = false;
   } else if (strcmp(type, "diagnostics") == 0) {
-    accepted = tmc.pollDiagnostics();
+    accepted = pollTmcDiagnostics();
   } else if (strcmp(type, "clearStatus") == 0) {
     tmc.clearStatus();
   } else if (strcmp(type, "servoAttach") == 0) {
@@ -649,6 +688,9 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
+  // Invalidate pre-ramp readings even between the 100 ms UI updates.
+  if (!motion.enabled() || motion.snapshot().phase != MotionPlanner::Phase::Running)
+    lastUnsteadyAt = now;
   processNetworkEvents();
   cycle.update(motion, now);
   servo.update(now);
@@ -656,7 +698,7 @@ void loop() {
 
   if (now - lastDiagnosticsAt >= AppConfig::kDiagnosticsPeriodMs) {
     lastDiagnosticsAt = now;
-    tmc.pollDiagnostics();
+    pollTmcDiagnostics();
     if (tmc.faultLatched() && !handledTmcFault) {
       cycle.stop(motion);
       motion.emergencyStop();

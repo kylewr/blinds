@@ -7,6 +7,7 @@
 #include "servo_sweep.h"
 
 #include <cstdint>
+#include "test_stall_guard.h"
 
 namespace {
 
@@ -120,7 +121,7 @@ void test_driver_settings_validation() {
   TEST_ASSERT_TRUE(settings.interpolation);
   TEST_ASSERT_FALSE(settings.doubleEdge);
   TEST_ASSERT_TRUE(settings.multistepFilter);
-  TEST_ASSERT_FALSE(settings.spreadCycle);
+  TEST_ASSERT_TRUE(settings.spreadCycle);
   TEST_ASSERT_FALSE(settings.shaftInverted);
   TEST_ASSERT_EQUAL_UINT32(0, settings.stealthThreshold);
   TEST_ASSERT_EQUAL_UINT8(4, settings.offTime);
@@ -207,5 +208,8 @@ int main(int, char**) {
   RUN_TEST(test_driver_settings_validation);
   RUN_TEST(test_uart_failure_latches_after_three_consecutive_failures);
   RUN_TEST(test_servo_mapping_clamping_and_sweep);
+  RUN_TEST(test_stall_threshold_boundaries_and_warning_band);
+  RUN_TEST(test_stall_data_health_and_fault_priority);
+  RUN_TEST(test_stall_requires_motion_mode_and_valid_speed_window);
   return UNITY_END();
 }

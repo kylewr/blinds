@@ -46,6 +46,7 @@ pio run -e esp32-c3-web -t upload
 
 # Hardware-independent tests
 pio test -e native
+node test/web_ui_test.cjs
 ```
 
 ## Web test bench behavior
@@ -62,6 +63,23 @@ diagnostics. Applying settings stops and disables the motor. OTP programming,
 factory-trim writes, test mode, protection-disable bits, direct `VACTUAL`
 motion, and arbitrary writes are intentionally unavailable.
 
+The third main-screen column shows a StallGuard status light, `SG_RESULT`,
+the comparison threshold (`2 × SGTHRS`), and the margin above that threshold.
+Green means the sampled load is below the stall threshold; amber means it is
+near the threshold (a display warning band of 20% of the threshold, minimum
+10 counts); red means a stall/overload indication or a named driver fault.
+Idle, disabled, UART failure/stale data, motion ramps, unsupported chopper mode,
+unconfigured thresholds, and speeds outside the monitoring window have their
+own explanatory states. The meter shows raw SG_RESULT headroom, not load percent.
+
+StallGuard4 requires StealthChop: turn off SpreadCycle, configure `TCOOLTHRS`
+so `TCOOLTHRS >= TSTEP > TPWMTHRS`, and tune `SGTHRS` for the motor, current,
+and operating speed. The default SpreadCycle configuration therefore shows
+monitoring as unavailable. UART diagnostics are sampled every 500 ms; readings
+older than 1.5 seconds are treated as stale. This display does not automatically
+stop motion and cannot distinguish a jam, end stop, or lost steps. A short stall
+between UART samples can be missed.
+
 The servo panel supports attach/detach, 0–270° angle and pulse-width commands,
 500–2500 µs default endpoints, and finite or continuous 100 Hz sweeps. Pressing Space
 or **STOP ALL** immediately disables the stepper and detaches the servo.
@@ -70,8 +88,9 @@ All UI settings are session-only. Rebooting restores compile-time defaults and
 does not restore either output.
 
 The web motion defaults use 16,000-step travel, 20 µs STEP high plus at least
-20 µs low, 10,000 steps/s, 100,000 steps/s² acceleration, and a 1-second
-direction dwell. The 50 kHz motion timer permits up to 25,000 steps/s.
+20 µs low, 8,000 steps/s, 20,000 steps/s² acceleration, and a 1-second
+direction dwell. The TMC2209 starts in SpreadCycle mode. The 50 kHz motion
+timer permits up to 25,000 steps/s.
 
 ## Safety
 

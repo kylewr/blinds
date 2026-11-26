@@ -11,7 +11,11 @@ struct DriverSettings {
   bool interpolation = true;
   bool doubleEdge = false;
   bool multistepFilter = true;
+#ifdef TMC_SPREADCYCLE
+  bool spreadCycle = true;
+#else
   bool spreadCycle = false;
+#endif
   bool shaftInverted = false;
   std::uint32_t stealthThreshold = 0;
   std::uint8_t offTime = 4;

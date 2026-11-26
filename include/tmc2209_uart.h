@@ -9,6 +9,8 @@
 struct TmcDiagnostics {
   bool connected = false;
   bool faultLatched = false;
+  bool hasSample = false;
+  uint32_t sampledAt = 0;
   bool uartEcho = false;
   bool uartRxIdleHigh = false;
   int8_t detectedAddress = -1;

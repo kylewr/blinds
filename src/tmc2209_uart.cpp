@@ -99,6 +99,8 @@ bool Tmc2209Uart::pollDiagnostics() {
   }
   diagnostics_.connected = true;
   failures_.success();
+  diagnostics_.hasSample = true;
+  diagnostics_.sampledAt = millis();
   diagnostics_.consecutiveFailures = failures_.count();
   diagnostics_.faultLatched = failures_.latched();
   return true;
@@ -158,34 +160,40 @@ void Tmc2209Uart::recordFailure(uint8_t connectionCode) {
 }
 
 void Tmc2209Uart::readDiagnosticRegisters() {
-  diagnostics_.gconf = driver_.GCONF();
-  diagnostics_.globalStatus = driver_.GSTAT();
-  diagnostics_.interfaceCount = driver_.IFCNT();
-  diagnostics_.inputStatus = driver_.IOIN();
+  bool readFailed = false;
+  const auto checked = [&](auto value) {
+    readFailed |= driver_.CRCerror;
+    return value;
+  };
+  diagnostics_.gconf = checked(driver_.GCONF());
+  diagnostics_.globalStatus = checked(driver_.GSTAT());
+  diagnostics_.interfaceCount = checked(driver_.IFCNT());
+  diagnostics_.inputStatus = checked(driver_.IOIN());
   diagnostics_.version = static_cast<uint8_t>(diagnostics_.inputStatus >> 24);
-  diagnostics_.slaveConfig = driver_.SLAVECONF();
-  diagnostics_.otpRead = driver_.OTP_READ();
-  diagnostics_.factoryConfig = driver_.FACTORY_CONF();
-  diagnostics_.currentConfig = driver_.IHOLD_IRUN();
-  diagnostics_.powerDown = driver_.TPOWERDOWN();
-  diagnostics_.actualVelocity = driver_.VACTUAL();
-  diagnostics_.tstep = driver_.TSTEP();
-  diagnostics_.stealthThreshold = driver_.TPWMTHRS();
-  diagnostics_.coolThreshold = driver_.TCOOLTHRS();
-  diagnostics_.stallThreshold = driver_.SGTHRS();
-  diagnostics_.stallResult = driver_.SG_RESULT();
-  diagnostics_.coolConfig = driver_.COOLCONF();
-  diagnostics_.microstepCounter = driver_.MSCNT();
-  diagnostics_.microstepCurrents = driver_.MSCURACT();
-  diagnostics_.coilCurrentA = driver_.cur_a();
-  diagnostics_.coilCurrentB = driver_.cur_b();
-  diagnostics_.chopperConfig = driver_.CHOPCONF();
-  diagnostics_.driverStatus = driver_.DRV_STATUS();
-  diagnostics_.pwmConfig = driver_.PWMCONF();
-  diagnostics_.pwmScale = driver_.PWM_SCALE();
+  diagnostics_.slaveConfig = checked(driver_.SLAVECONF());
+  diagnostics_.otpRead = checked(driver_.OTP_READ());
+  diagnostics_.factoryConfig = checked(driver_.FACTORY_CONF());
+  diagnostics_.currentConfig = checked(driver_.IHOLD_IRUN());
+  diagnostics_.powerDown = checked(driver_.TPOWERDOWN());
+  diagnostics_.actualVelocity = checked(driver_.VACTUAL());
+  diagnostics_.tstep = checked(driver_.TSTEP());
+  diagnostics_.stealthThreshold = checked(driver_.TPWMTHRS());
+  diagnostics_.coolThreshold = checked(driver_.TCOOLTHRS());
+  diagnostics_.stallThreshold = checked(driver_.SGTHRS());
+  diagnostics_.stallResult = checked(driver_.SG_RESULT());
+  diagnostics_.coolConfig = checked(driver_.COOLCONF());
+  diagnostics_.microstepCounter = checked(driver_.MSCNT());
+  diagnostics_.microstepCurrents = checked(driver_.MSCURACT());
+  diagnostics_.coilCurrentA = checked(driver_.cur_a());
+  diagnostics_.coilCurrentB = checked(driver_.cur_b());
+  diagnostics_.chopperConfig = checked(driver_.CHOPCONF());
+  diagnostics_.driverStatus = checked(driver_.DRV_STATUS());
+  diagnostics_.pwmConfig = checked(driver_.PWMCONF());
+  diagnostics_.pwmScale = checked(driver_.PWM_SCALE());
   diagnostics_.pwmScaleSum = diagnostics_.pwmScale & 0xFF;
-  diagnostics_.pwmScaleAuto = driver_.pwm_scale_auto();
-  diagnostics_.pwmAuto = driver_.PWM_AUTO();
+  diagnostics_.pwmScaleAuto = checked(driver_.pwm_scale_auto());
+  diagnostics_.pwmAuto = checked(driver_.PWM_AUTO());
   diagnostics_.pwmOffsetAuto = diagnostics_.pwmAuto & 0xFF;
   diagnostics_.pwmGradientAuto = (diagnostics_.pwmAuto >> 16) & 0xFF;
+  driver_.CRCerror = readFailed;
 }
