@@ -1,14 +1,13 @@
 #include "motion_engine.h"
 
 MotionEngine::MotionEngine(uint8_t stepPin, uint8_t directionPin,
-                           uint8_t enablePin, uint8_t ledPin, uint32_t timerHz,
+                           uint8_t enablePin, uint32_t timerHz,
                            uint32_t maximumStepRate,
                            uint32_t pulseHighTicks)
     : planner_(timerHz),
       stepPin_(stepPin),
       directionPin_(directionPin),
       enablePin_(enablePin),
-      ledPin_(ledPin),
       timerFrequencyHz_(timerHz),
       maximumStepRate_(maximumStepRate),
       pulseHighTicks_(pulseHighTicks) {}
@@ -17,11 +16,9 @@ bool MotionEngine::begin() {
   pinMode(stepPin_, OUTPUT);
   pinMode(directionPin_, OUTPUT);
   pinMode(enablePin_, OUTPUT);
-  pinMode(ledPin_, OUTPUT);
   digitalWrite(stepPin_, LOW);
   digitalWrite(directionPin_, LOW);
   digitalWrite(enablePin_, HIGH);
-  digitalWrite(ledPin_, HIGH);
   setEnableOutput(false);
 
   timer_ = timerBegin(timerFrequencyHz_);
@@ -160,5 +157,4 @@ bool MotionEngine::validMotion(uint32_t speed, uint32_t acceleration) const {
 void MotionEngine::setEnableOutput(bool enabled) {
   enabled_ = enabled;
   digitalWrite(enablePin_, enabled ? LOW : HIGH);
-  digitalWrite(ledPin_, enabled ? LOW : HIGH);
 }

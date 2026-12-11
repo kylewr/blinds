@@ -7,7 +7,7 @@
 class MotionEngine {
  public:
   MotionEngine(uint8_t stepPin, uint8_t directionPin, uint8_t enablePin,
-               uint8_t ledPin, uint32_t timerHz, uint32_t maximumStepRate,
+               uint32_t timerHz, uint32_t maximumStepRate,
                uint32_t pulseHighTicks);
 
   bool begin();
@@ -39,7 +39,6 @@ class MotionEngine {
   const uint8_t stepPin_;
   const uint8_t directionPin_;
   const uint8_t enablePin_;
-  const uint8_t ledPin_;
   const uint32_t timerFrequencyHz_;
   const uint32_t maximumStepRate_;
   const uint32_t pulseHighTicks_;

@@ -16,7 +16,7 @@ stepper driver:
 | TMC ENABLE | 3 | Active-low |
 | TMC UART TX | 4 | Through 1 kΩ to PDN_UART |
 | TMC UART RX | 5 | Directly to the same PDN_UART node |
-| Status LED | 8 | Active-low; follows driver enable |
+| Status LED | 8 | Active-low; web target blinks offline, follows driver enable online |
 | Servo signal | 10 | 100 Hz PWM signal only |
 
 The TMC2209 configuration assumes UART address 0 and a 0.11 Ω sense resistor.
@@ -32,6 +32,10 @@ The local file is ignored so credentials are not committed.
 The web target is station-only: it does not create an access point. After it
 joins the LAN, open `http://blinds-test.local/`. The serial monitor at 115200
 baud can be used while diagnosing network startup.
+
+On the web target, GPIO 8 blinks twice per second while Wi-Fi is disconnected
+(250 ms on, 250 ms off). Once connected, it follows the motor driver's enable
+state. Wi-Fi disconnect reason codes are printed to the serial monitor.
 
 ## Build and upload
 

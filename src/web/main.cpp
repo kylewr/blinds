@@ -45,7 +45,7 @@ struct NetworkEvent {
 HardwareSerial tmcSerial(1);
 Tmc2209Uart tmc(tmcSerial, PIN_UART_RX, PIN_UART_TX, TMC_RMS_CURRENT_MA,
                 TMC_MICROSTEPS);
-MotionEngine motion(PIN_STEP, PIN_DIR, PIN_ENABLE, PIN_LED,
+MotionEngine motion(PIN_STEP, PIN_DIR, PIN_ENABLE,
                     AppConfig::kMotionTimerHz, AppConfig::kMaxStepRate,
                     AppConfig::kStepPulseHighTicks);
 CycleController<MotionEngine> cycle;
@@ -59,6 +59,7 @@ uint32_t sweepOwner = 0;
 uint32_t lastTelemetryAt = 0;
 uint32_t lastDiagnosticsAt = 0;
 uint32_t lastWifiAttemptAt = 0;
+bool statusLedOn = true;
 bool mdnsStarted = false;
 bool handledTmcFault = false;
 uint32_t lastUnsteadyAt = 0;
@@ -632,6 +633,16 @@ void processNetworkEvents() {
   }
 }
 
+void updateStatusLed(uint32_t now) {
+  // GPIO 8 is active-low. Offline blinking takes priority over driver status.
+  const bool on = WiFi.status() == WL_CONNECTED
+                      ? motion.enabled()
+                      : (now / 250U) % 2U == 0;
+  if (on == statusLedOn) return;
+  statusLedOn = on;
+  digitalWrite(PIN_LED, on ? LOW : HIGH);
+}
+
 void updateWifi(uint32_t now) {
   if (WiFi.status() == WL_CONNECTED) {
     if (!mdnsStarted) {
@@ -661,6 +672,8 @@ void updateWifi(uint32_t now) {
 }  // namespace
 
 void setup() {
+  pinMode(PIN_LED, OUTPUT);
+  digitalWrite(PIN_LED, LOW);
   Serial.begin(115200);
   delay(50);
   servo.detach();
@@ -670,6 +683,10 @@ void setup() {
 
   commandQueue = xQueueCreate(kCommandQueueLength, sizeof(NetworkEvent));
 
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
+    Serial.printf("Wi-Fi disconnected (reason %u)\n",
+                  static_cast<unsigned>(info.wifi_sta_disconnected.reason));
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.mode(WIFI_STA);
   WiFi.setHostname("blinds-test");
   WiFi.setAutoReconnect(true);
@@ -712,4 +729,7 @@ void loop() {
     broadcastTelemetry();
   }
   websocket.cleanupClients();
+  updateStatusLed(millis());
+  // Match oct-stepper-test: yield between iterations for background tasks.
+  delay(1);
 }
