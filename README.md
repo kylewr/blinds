@@ -170,6 +170,9 @@ between UART samples can be missed.
 The servo panel supports attach/detach, 0–270° angle and pulse-width commands,
 500–2500 µs default endpoints, and finite or continuous 100 Hz sweeps. Pressing Space
 or **STOP ALL** immediately disables the stepper and detaches the servo.
+The angle slider and pulse field share a live target preview. Presets at 0°, 90°,
+180°, and 270° select a target without moving the servo; press **Set** to send it.
+Their pulse widths recalculate automatically when a new endpoint range is applied.
 
 All UI settings are session-only. Rebooting restores compile-time defaults and
 does not restore either output.
