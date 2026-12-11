@@ -2,3 +2,5 @@
 wifi_flags =
     -D WIFI_SSID=\"YOUR_WIFI_NAME\"
     -D WIFI_PASSWORD=\"YOUR_WIFI_PASSWORD\"
+ota_flags =
+    -D OTA_PASSWORD=\"YOUR_OTA_PASSWORD\"

@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include "test_stall_guard.h"
+#include "test_ota.h"
 
 namespace {
 
@@ -211,5 +212,9 @@ int main(int, char**) {
   RUN_TEST(test_stall_threshold_boundaries_and_warning_band);
   RUN_TEST(test_stall_data_health_and_fault_priority);
   RUN_TEST(test_stall_requires_motion_mode_and_valid_speed_window);
+  RUN_TEST(test_ota_rejects_wrong_images_and_malformed_metadata);
+  RUN_TEST(test_ota_stream_fragmentation_preserves_every_byte);
+  RUN_TEST(test_ota_stream_rejects_truncation_reordering_and_stays_failed);
+  RUN_TEST(test_ota_access_rejects_cross_site_rebinding_and_nonlocal_peers);
   return UNITY_END();
 }

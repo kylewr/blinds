@@ -27,6 +27,8 @@ class MotionEngine {
   bool directionInverted() const;
   bool referenced() const;
   void invalidateReference();
+  void suspendTimer();
+  void resumeTimer();
 
  private:
   static void ARDUINO_ISR_ATTR timerThunk(void* argument);

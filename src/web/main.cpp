@@ -1,6 +1,7 @@
 #include "app_config.h"
 #include "cycle_controller.h"
 #include "motion_engine.h"
+#include "ota_controller.h"
 #include "servo_controller.h"
 #include "stall_guard.h"
 #include "tmc2209_uart.h"
@@ -52,7 +53,9 @@ CycleController<MotionEngine> cycle;
 ServoController servo(PIN_SERVO);
 AsyncWebServer server(80);
 AsyncWebSocket websocket("/ws");
+OtaController ota;
 QueueHandle_t commandQueue = nullptr;
+bool motionInitialized = false;
 
 uint32_t jogOwner = 0;
 uint32_t sweepOwner = 0;
@@ -395,6 +398,18 @@ void emergencyStop() {
   sweepOwner = 0;
 }
 
+void prepareOta() {
+  emergencyStop();
+  motion.suspendTimer();
+  if (commandQueue) xQueueReset(commandQueue);
+}
+
+void releaseOta() {
+  // Discard commands received before/during the update. Outputs stay disabled.
+  if (commandQueue) xQueueReset(commandQueue);
+  motion.resumeTimer();
+}
+
 bool requireHealthyOrError(uint32_t clientId, const String& requestId) {
   if (!tmc.healthy()) {
     sendError(clientId, requestId, "tmc_offline",
@@ -405,6 +420,7 @@ bool requireHealthyOrError(uint32_t clientId, const String& requestId) {
 }
 
 void handleCommand(const NetworkEvent& event) {
+  if (ota.locked()) return;
   JsonDocument document;
   const auto error = deserializeJson(document, event.json);
   if (error) {
@@ -594,6 +610,11 @@ void onWebSocketEvent(AsyncWebSocket*, AsyncWebSocketClient* client,
     return;
   }
   if (type != WS_EVT_DATA) return;
+  if (ota.locked()) {
+    client->text("{\"v\":1,\"type\":\"error\",\"code\":\"ota_active\","
+                 "\"message\":\"Firmware update active; outputs are locked\"}");
+    return;
+  }
   auto* frame = static_cast<AwsFrameInfo*>(argument);
   if (!frame->final || frame->index != 0 || frame->len != length ||
       frame->opcode != WS_TEXT || length == 0 || length >= kCommandBytes) {
@@ -676,8 +697,10 @@ void setup() {
   digitalWrite(PIN_LED, LOW);
   Serial.begin(115200);
   delay(50);
+  ota.begin(server, prepareOta, releaseOta);
   servo.detach();
-  if (!motion.begin()) Serial.println("Motion timer initialization failed");
+  motionInitialized = motion.begin();
+  if (!motionInitialized) Serial.println("Motion timer initialization failed");
   motion.disable();
   tmc.begin();
 
@@ -704,6 +727,14 @@ void setup() {
 }
 
 void loop() {
+  ota.poll(motionInitialized && commandQueue != nullptr &&
+           WiFi.status() == WL_CONNECTED);
+  if (ota.locked()) {
+    updateWifi(millis());
+    websocket.cleanupClients();
+    delay(1);
+    return;
+  }
   const uint32_t now = millis();
   // Invalidate pre-ramp readings even between the 100 ms UI updates.
   if (!motion.enabled() || motion.snapshot().phase != MotionPlanner::Phase::Running)

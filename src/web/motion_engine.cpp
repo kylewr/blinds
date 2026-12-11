@@ -123,6 +123,15 @@ bool MotionEngine::referenced() const { return referenced_; }
 
 void MotionEngine::invalidateReference() { referenced_ = false; }
 
+void MotionEngine::suspendTimer() {
+  emergencyStop();
+  if (timer_ != nullptr) timerStop(timer_);
+}
+
+void MotionEngine::resumeTimer() {
+  if (timer_ != nullptr) timerStart(timer_);
+}
+
 void ARDUINO_ISR_ATTR MotionEngine::timerThunk(void* argument) {
   static_cast<MotionEngine*>(argument)->onTimer();
 }

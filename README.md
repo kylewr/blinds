@@ -51,7 +51,90 @@ pio run -e esp32-c3-web -t upload
 # Hardware-independent tests
 pio test -e native
 node test/web_ui_test.cjs
+node test/ota_ui_test.cjs
 ```
+
+## Browser firmware updates
+
+Set the `OTA_PASSWORD` build flag in `platformio.local.ini` before building:
+
+```ini
+[local]
+# Keep your existing wifi_flags here as well.
+ota_flags =
+    -D OTA_PASSWORD=\"YOUR_OTA_PASSWORD\"
+```
+
+Flash the OTA-capable `esp32-c3-web` firmware once over USB using the command
+above. The OTA username is `admin`; the password comes only from the build flag
+and is not printed to serial or stored in NVS. Previously generated NVS passwords
+are ignored. A missing or empty `OTA_PASSWORD` disables OTA access. Each firmware
+build carries its own password, so changing the flag changes the password after
+that firmware is installed. A build without a password needs USB flashing to
+enable OTA again. Keep the password in your local configuration; it is embedded
+in the firmware binary.
+
+Open **Firmware update** on the test bench, or visit
+`http://blinds-test.local/update`. Use that hostname or the controller's LAN IP
+directly; custom DNS aliases and reverse proxies are not accepted. Enter the OTA
+password and click **Check controller**, select
+`.pio/build/esp32-c3-web/firmware.bin`, then click **Stop outputs & install**.
+The `firmware.factory.bin`, bootloader, partition table, original automatic
+tester, and binaries without blinds OTA metadata cannot be installed here.
+
+Before writing flash, the main loop stops cycles and motion, disables the motor,
+detaches the servo, suspends the motion timer, and discards queued commands. New
+commands are rejected throughout the update. Cancellation, disconnection, a
+30-second period without upload data, or validation failure aborts the update;
+the current app remains selected and outputs stay off. A successful upload is
+verified before selecting the inactive app slot and rebooting. Stopping the
+motor releases its holding torque; support any load that could move when the
+driver is disabled.
+
+The server requires a password, a local-subnet source, the expected Host and
+Origin, a custom request header, and a random per-update session token. It
+validates the file length against the inactive partition, ESP32-C3 image header,
+metadata schema, product, hardware variant and pin assignments, compatibility
+epoch, and the complete image checksum/SHA-256. Metadata is embedded at a fixed
+location and checked by the build script. Each build also produces
+`firmware.ota.json` with the version, Git build ID (`+` means a dirty tree),
+pinout, length and SHA-256 for inspection; only the `.bin` is uploaded.
+`BLINDS_FIRMWARE_VERSION` in `platformio.ini` sets the displayed release version.
+Same-epoch version downgrades are allowed; an incompatible epoch or a required
+source epoch newer than the current firmware is rejected without an override.
+
+This is authenticated HTTP on a trusted LAN. Passwords and firmware are not
+encrypted in transit, and firmware is **not cryptographically signed**. Image
+hashes and metadata detect corruption and incompatible builds, not a malicious
+publisher. The existing motion WebSocket remains unauthenticated. Do not expose
+either interface to untrusted networks.
+
+The installed framework enables bootloader rollback. The app overrides Arduino's
+immediate OTA confirmation and keeps commands locked during first-boot checking.
+After at least 10 seconds, a running main loop, initialized motion timer, allocated
+command queue, and connected Wi-Fi allow confirmation. Failure to pass within
+60 seconds requests rollback; a crash/reset before confirmation also allows the
+rollback-capable bootloader to restore the previous image. This checks controller
+startup and connectivity, not motor movement or TMC2209 presence. The flashed
+bootloader must support rollback: use the normal full USB upload initially, and
+recheck this assumption if changing frameworks or bootloaders. The browser checks
+the running image ID after reboot and reports if a different image is running.
+
+Local verification:
+
+```sh
+pio test -e native
+node test/web_ui_test.cjs
+pio run -e esp32-c3-web
+node test/ota_ui_test.cjs .pio/build/esp32-c3-web/firmware.bin
+```
+
+Before relying on OTA on installed blinds, test a successful upload, wrong
+password/target/pinout, a corrupted image, an interrupted upload, and first-boot
+rollback on a supported USB-connected board with the mechanical load secured.
+These physical-device and power-interruption checks are not covered by the host
+tests. The underlying image verification and rollback APIs are described in
+[Espressif's OTA reference](https://docs.espressif.com/projects/esp-idf/en/stable/esp32c3/api-reference/system/ota.html).
 
 ## Web test bench behavior
 
